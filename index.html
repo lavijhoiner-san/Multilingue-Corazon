@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Corazón multilingüe</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background: #060208;
+    }
+
+    canvas {
+      display: block;
+      width: min(94vmin, 800px);
+      aspect-ratio: 1;
+    }
+
+    .social-links {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 50;
+      display: flex;
+      gap: 8px;
+    }
+
+    .social-links a {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 12px;
+      border: 1px solid rgba(255, 45, 85, 0.25);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #ff2d55;
+      text-decoration: none;
+      font-family: cursive;
+      font-size: 18px;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+      transition: transform 0.2s, background-color 0.2s;
+    }
+
+    .social-links a:hover {
+      transform: translateY(-2px);
+      background: #fff;
+    }
+
+    .social-links svg {
+      width: 17px;
+      height: 17px;
+      flex: none;
+    }
+
+    @media (max-width: 380px) {
+      .social-links {
+        right: 10px;
+        bottom: 10px;
+        gap: 6px;
+      }
+
+      .social-links a {
+        padding: 7px 9px;
+      }
+    }
+
+  </style>
+</head>
+<body>
+  <canvas id="heart" aria-label="Corazón formado por frases de amor"></canvas>
+
+  <div class="social-links" aria-label="Redes sociales">
+  <a href="https://www.instagram.com/jhoinerlavi/"
+     target="_blank" rel="noopener noreferrer" aria-label="Instagram">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+         aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="5"></rect>
+      <circle cx="12" cy="12" r="4"></circle>
+      <circle cx="17.5" cy="6.5" r="0.7" fill="currentColor"></circle>
+    </svg>
+    <span>@jhoinerlavi</span>
+  </a>
+
+  <a href="https://www.tiktok.com/@jhoiner.lavi"
+     target="_blank" rel="noopener noreferrer" aria-label="TikTok">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M19.6 7.1a6.6 6.6 0 0 1-4-1.8v8.1a5.2 5.2 0 1 1-5.2-5.2c.4 0 .8 0 1.2.1v3a2.3 2.3 0 1 0 1.1 2V2.5h3a3.7 3.7 0 0 0 3.9 3.6v3z"></path>
+    </svg>
+    <span>@jhoiner.lavi</span>
+  </a>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("heart");
+    const ctx = canvas.getContext("2d");
+
+    const W = 800;
+    const SC = 21;
+    const OY = 20;
+    const DURATION = 25000;
+    const ANIM_MS = 42 * 16;
+    const LIFT = 34;
+    const GAP = 7;
+    const SIZES = [9, 10, 11, 12];
+    const BG = "#060208";
+    const BGC = [6 / 255, 2 / 255, 8 / 255];
+    const FLASH = [1, 0.78, 0.78];
+
+    const PHRASES = [
+      "I love you", "Seni seviyorum", "Te amo", "Je t'aime",
+      "Ich liebe dich", "Ti amo", "Eu te amo", "Я тебя люблю",
+      "사랑해", "愛してる", "我爱你", "मैं तुमसे प्यार करता हूँ",
+      "Σ' αγαπώ", "Ik hou van jou", "Jag älskar dig", "Kocham cię",
+      "ฉันรักเธอ", "Anh yêu em", "Aku cinta kamu", "Я тебе кохаю"
+    ];
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = W * dpr;
+      canvas.height = W * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    const random = (min, max) => min + Math.random() * (max - min);
+    const clamp = value => Math.max(0, Math.min(1, value));
+
+    function mix(a, b, amount) {
+      return a.map((value, i) => value + (b[i] - value) * amount);
+    }
+
+    function dim(color, amount) {
+      return color.map(value => value * amount);
+    }
+
+    function toHex(color) {
+      return "#" + color.map(value =>
+        Math.round(clamp(value) * 255).toString(16).padStart(2, "0")
+      ).join("");
+    }
+
+    function heartPoint(angle) {
+      const x = 16 * Math.sin(angle) ** 3;
+      const y = 13 * Math.cos(angle)
+        - 5 * Math.cos(2 * angle)
+        - 2 * Math.cos(3 * angle)
+        - Math.cos(4 * angle);
+
+      return { x: x * SC, y: y * SC + OY };
+    }
+
+    const polygon = Array.from({ length: 720 }, (_, i) =>
+      heartPoint(2 * Math.PI * i / 720)
+    );
+
+    const edges = polygon.map((point, i) => [
+      point,
+      polygon[(i + 1) % polygon.length]
+    ]);
+
+    const ys = polygon.map(point => point.y);
+    const YMAX = Math.max(...ys);
+    const YMIN = Math.min(...ys);
+    const CY = (YMAX + YMIN) / 2;
+
+    function spansAt(y) {
+      const xs = [];
+
+      for (const [{ x: x1, y: y1 }, { x: x2, y: y2 }] of edges) {
+        if ((y1 <= y && y < y2) || (y2 <= y && y < y1)) {
+          xs.push(x1 + (y - y1) * (x2 - x1) / (y2 - y1));
+        }
+      }
+
+      xs.sort((a, b) => a - b);
+      const spans = [];
+
+      for (let i = 0; i + 1 < xs.length; i += 2) {
+        spans.push([xs[i], xs[i + 1]]);
+      }
+
+      return spans;
+    }
+
+    function intersectSpans(aSpans, bSpans) {
+      const result = [];
+
+      for (const a of aSpans) {
+        for (const b of bSpans) {
+          const low = Math.max(a[0], b[0]);
+          const high = Math.min(a[1], b[1]);
+          if (high - low > 14) result.push([low, high]);
+        }
+      }
+
+      return result;
+    }
+
+    let phraseOrder = [];
+    let phraseIndex = 0;
+
+    function nextPhrase() {
+      if (phraseIndex >= phraseOrder.length) {
+        phraseOrder = [...PHRASES];
+
+        for (let i = phraseOrder.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [phraseOrder[i], phraseOrder[j]] = [phraseOrder[j], phraseOrder[i]];
+        }
+
+        phraseIndex = 0;
+      }
+
+      return phraseOrder[phraseIndex++];
+    }
+
+    function makeItems() {
+      let rowHeight = 0;
+
+      for (const size of SIZES) {
+        ctx.font = `bold ${size}px Arial`;
+        const metrics = ctx.measureText("Ag");
+        const height =
+          (metrics.actualBoundingBoxAscent || size * 0.8) +
+          (metrics.actualBoundingBoxDescent || size * 0.2);
+        rowHeight = Math.max(rowHeight, height);
+      }
+
+      rowHeight += 4;
+      const half = rowHeight / 2;
+      const placed = [];
+
+      for (let y = YMAX - half; y > YMIN + half; y -= rowHeight) {
+        const row = intersectSpans(spansAt(y + half), spansAt(y - half));
+
+        for (let [low, high] of row) {
+          low += 4;
+          high -= 4;
+          let cursor = low + random(0, 8);
+          const line = [];
+
+          while (true) {
+            let fit = null;
+
+            for (let attempt = 0; attempt < 10; attempt++) {
+              const text = nextPhrase();
+              const size = SIZES[Math.floor(Math.random() * SIZES.length)];
+              ctx.font = `bold ${size}px Arial`;
+              const width = ctx.measureText(text).width;
+
+              if (cursor + width <= high) {
+                fit = { text, size, width };
+                break;
+              }
+            }
+
+            if (!fit) break;
+
+            line.push({
+              x: cursor + fit.width / 2,
+              y,
+              text: fit.text,
+              size: fit.size,
+              width: fit.width
+            });
+
+            cursor += fit.width + GAP;
+          }
+
+          if (line.length === 0) continue;
+
+          if (line.length > 1) {
+            const last = line[line.length - 1];
+            const leftover = high - (last.x + last.width / 2);
+
+            line.forEach((item, i) => {
+              item.x += leftover * i / (line.length - 1);
+            });
+          } else {
+            line[0].x = (low + high) / 2;
+          }
+
+          line.forEach((item, i) => {
+            const distance = Math.min(
+              1,
+              Math.hypot(item.x / (16 * SC), (item.y - CY) / (14.5 * SC))
+            );
+
+            let color = mix([0.58, 0, 0.09], [0.90, 0.05, 0.14],
+              0.25 + 0.75 * distance);
+
+            const isEdge = i === 0 || i === line.length - 1;
+            color = mix(color, [0.98, 0.10, 0.16],
+              random(0, 0.35) + (isEdge ? 0.3 : 0));
+
+            item.color = color.map(value => Math.min(1, value));
+            item.distance = distance;
+            item.isEdge = isEdge;
+            item.dx = random(-10, 10);
+          });
+
+          placed.push(...line);
+        }
+      }
+
+      const outline = placed
+        .filter(item => item.isEdge)
+        .sort((a, b) =>
+          (Math.atan2(a.x, a.y - CY) + 2 * Math.PI) % (2 * Math.PI) -
+          (Math.atan2(b.x, b.y - CY) + 2 * Math.PI) % (2 * Math.PI)
+        );
+
+      const inside = placed
+        .filter(item => !item.isEdge)
+        .sort((a, b) => b.distance - a.distance);
+
+      return [...outline, ...inside];
+    }
+
+    const items = makeItems();
+    const visible = [];
+    let nextItem = 0;
+    let lastSpawnTime = 0;
+    let shimmerTime = 0;
+    let shimmerItem = null;
+
+    function drawItem(item, now) {
+      const progress = clamp((now - item.startTime) / ANIM_MS);
+      const eased = 1 - (1 - progress) ** 3;
+      const x = item.x + item.dx * (1 - eased);
+      const y = -item.y - (1 - eased) * LIFT;
+      const color = item.color;
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `bold ${item.size}px Arial`;
+
+      ctx.fillStyle = toHex(mix(BGC, dim(color, 0.30), eased));
+      ctx.fillText(item.text, x + 2, y + 3);
+
+      ctx.font = `bold ${item.size + 1}px Arial`;
+      ctx.fillStyle = toHex(mix(BGC, dim(color, 0.20), eased * eased));
+      ctx.fillText(item.text, x, y);
+
+      const flash = 0.75 * Math.sin(
+        Math.PI * clamp((progress - 0.55) / 0.45)
+      );
+      const base = mix(BGC, color, eased ** 1.5);
+
+      ctx.font = `bold ${item.size}px Arial`;
+      ctx.fillStyle = toHex(mix(base, FLASH, flash));
+      ctx.fillText(item.text, x, y);
+    }
+
+    function frame(now) {
+      const elapsed = now - startTime;
+      const target = Math.floor(
+        Math.min(1, elapsed / DURATION) * items.length
+      );
+
+      while (nextItem < target) {
+        const item = items[nextItem++];
+        item.startTime = now;
+        visible.push(item);
+        lastSpawnTime = now;
+      }
+
+      ctx.setTransform(
+        window.devicePixelRatio || 1, 0, 0,
+        window.devicePixelRatio || 1, 0, 0
+      );
+      ctx.clearRect(0, 0, W, W);
+      ctx.save();
+      ctx.translate(W / 2, W / 2);
+
+      for (const item of visible) {
+        drawItem(item, now);
+      }
+
+      if (nextItem === items.length && now - lastSpawnTime > ANIM_MS) {
+        if (now - shimmerTime > 140 && visible.length > 0) {
+          shimmerItem = visible[Math.floor(Math.random() * visible.length)];
+          shimmerTime = now;
+        }
+
+        if (shimmerItem && now - shimmerTime < 260) {
+          ctx.font = `bold ${shimmerItem.size}px Arial`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = toHex(mix(shimmerItem.color, FLASH, 0.6));
+          ctx.shadowColor = ctx.fillStyle;
+          ctx.shadowBlur = 8;
+          ctx.fillText(shimmerItem.text, shimmerItem.x, -shimmerItem.y);
+          ctx.shadowBlur = 0;
+        }
+      }
+
+      ctx.restore();
+      requestAnimationFrame(frame);
+    }
+
+    const startTime = performance.now();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
